@@ -20,6 +20,12 @@ class Transport(ABC):
     ) -> None:  # pragma: no cover - interface
         raise NotImplementedError
 
+    def send_devices(
+        self, endpoint: str, key: str, payload: Dict[str, Any], timeout: float
+    ) -> bool:
+        """Send device check-ins; True when accepted. Optional for custom transports."""
+        return False
+
 
 class UrllibTransport(Transport):
     """Dependency-free transport using the stdlib ``urllib.request``.
@@ -36,20 +42,28 @@ class UrllibTransport(Transport):
     def send(
         self, endpoint: str, key: str, envelope: Dict[str, Any], timeout: float
     ) -> None:
-        try:
-            url = endpoint.rstrip("/") + "/v1/ingest"
-            body = json.dumps(envelope).encode("utf-8")
+        self._post(endpoint.rstrip("/") + "/v1/ingest", key, envelope, timeout)
 
+    def send_devices(
+        self, endpoint: str, key: str, payload: Dict[str, Any], timeout: float
+    ) -> bool:
+        status = self._post(endpoint.rstrip("/") + "/devices", key, payload, timeout)
+        return 200 <= status < 300
+
+    def _post(self, url: str, key: str, payload: Dict[str, Any], timeout: float) -> int:
+        """POST with retries; the last status, or 0 when it could not be sent."""
+        try:
+            body = json.dumps(payload).encode("utf-8")
             attempt = 0
             while True:
                 status, retry_after = self._attempt(url, body, key, timeout)
                 if not self.policy.should_retry(status, attempt):
-                    return
+                    return status
                 self._sleep_ms(self.policy.delay_ms(attempt, retry_after))
                 attempt += 1
         except Exception:
-            # Capturing must never break the monitored app.
-            pass
+            # Reporting must never break the monitored app.
+            return 0
 
     def _attempt(
         self, url: str, body: bytes, key: str, timeout: float

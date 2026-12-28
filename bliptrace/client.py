@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from .config import Config
+from .device import device_readings
 from .envelope import build_envelope
 from .retry import RetryPolicy
 from .scrubber import Scrubber
@@ -60,6 +61,27 @@ class Client:
                 )
         except Exception:
             pass  # never break the app
+
+    def check_in(self, device_id: str, **fields: Any) -> bool:
+        """Report that this device is alive; True when Bliptrace accepted it.
+
+        Call it from the app's own loop, not from a separate thread: a check-in should
+        stop when the app's work stops. On Linux, uptime, temperature, free memory and
+        free disk are filled in; ``fields`` adds to or replaces them, for example
+        ``battery_pct=81, group="Cold room", interval_s=900``.
+        """
+        try:
+            if not self.config.enabled or not self.config.key:
+                return False
+            device = {**device_readings(), **fields, "id": device_id}
+            return self.transport.send_devices(
+                self.config.endpoint,
+                self.config.key,
+                {"devices": [device]},
+                self.config.timeout,
+            )
+        except Exception:
+            return False  # never break the app
 
     def _should_ignore(self, exc: BaseException) -> bool:
         for ignored in self.config.ignore_exceptions:
