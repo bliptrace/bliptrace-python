@@ -54,6 +54,19 @@ if envelope is not None:
     client.send_envelope(envelope)
 ```
 
+### Device check-ins
+
+On a Raspberry Pi or another device, tell Bliptrace that it is alive. Call this from your app's own
+loop, so check-ins stop when the app's work stops:
+
+```python
+client.check_in("cold-room-07", group="Cold room", battery_pct=81, interval_s=900)
+```
+
+It returns `True` when accepted and never raises. On Linux, uptime, temperature, free memory and free
+disk are filled in. `interval_s` is the time until your next call; you are alerted after two misses.
+Use a code for the id, not a person's name.
+
 ## Configuration
 
 | Option | Default | Description |
